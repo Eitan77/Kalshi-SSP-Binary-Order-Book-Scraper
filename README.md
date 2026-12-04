@@ -2,6 +2,16 @@
 
 Two read-only Kalshi recorders and a desktop monitor. **SSP perps** records single-stock perpetuals. **15m Up/Down** discovers directional binary markets and subscribes as new windows are listed. Both use Kalshi’s JSON WebSocket for full-depth books, trades, and ticker updates.
 
+## Monitor screenshots
+
+### Stock Perps
+
+![Stock Perps tab showing trades, best bids and asks, spreads, sizes, and quote age](docs/screenshots/stock-perps.png)
+
+### 15m Up/Down
+
+![15m Up/Down tab showing market odds, targets, underlying prices, and YES quotes](docs/screenshots/updown-15m.png)
+
 ## Run
 
 Use Python 3.12 with Tk support for the monitor. From this repository, install the dependencies and copy `.env.example` to `.env.kalshi.readonly`. Fill in your own read-only Kalshi key ID and the path to its private key.
