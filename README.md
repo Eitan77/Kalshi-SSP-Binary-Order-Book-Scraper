@@ -1,4 +1,4 @@
-# Kalshi Live Recorders
+# Kalshi SSP/Binary Order Book Scraper
 
 Two read-only Kalshi recorders and a desktop monitor. **SSP perps** records single-stock perpetuals. **15m Up/Down** discovers directional binary markets and subscribes as new windows are listed. Both use Kalshi’s JSON WebSocket for full-depth books, trades, and ticker updates.
 
