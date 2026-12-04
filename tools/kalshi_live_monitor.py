@@ -298,6 +298,10 @@ class Monitor:
                              values=("Most trades (5m)", "Most contracts (5m)", "Latest trade", "Symbol A–Z"), font=("Segoe UI", 11))
         sorter.pack(side="left", padx=(16, 0), ipady=3)
         sorter.bind("<<ComboboxSelected>>", self.activity_sort)
+        self.show_finalized = tk.BooleanVar(value=False)
+        if prediction:
+            ttk.Checkbutton(toolbar, text="Show finalized", variable=self.show_finalized,
+                            command=self.reset_view).pack(side="left", padx=(16, 0))
         tk.Label(toolbar, text="▲ UPTICK", bg=self.PANEL, fg=self.GREEN, font=("Segoe UI", 9, "bold")).pack(side="left", padx=(22, 8))
         tk.Label(toolbar, text="▼ DOWNTICK", bg=self.PANEL, fg=self.RED, font=("Segoe UI", 9, "bold")).pack(side="left", padx=8)
         units = "ODDS FROM YES BID/ASK MIDPOINT" if prediction else "STOCK-EQUIV USD · SIZES IN CONTRACTS"
@@ -356,6 +360,8 @@ class Monitor:
         total = sum(c[2] for c in self.columns)
         edges, x = [], 0
         for key, label, weight in self.columns:
+            if self.prediction and key == "trade_5m" and self.sort_column == "contracts_5m":
+                key, label = "contracts_5m", "CONTRACTS · 5M"
             next_x = x + width * weight / total
             edges.append((key, label, x, next_x))
             x = next_x
@@ -377,6 +383,9 @@ class Monitor:
             "Latest trade": ("last_trade_ns", True),
             "Symbol A–Z": ("symbol", False),
         }[self.sort_mode.get()]
+        self.reset_view()
+
+    def reset_view(self):
         self.body.yview_moveto(0)
         self.draw()
 
@@ -392,7 +401,8 @@ class Monitor:
         now = time.time_ns()
         query = self.search.get().strip().casefold()
         rows = [(ticker, row) for ticker, row in self.current.items()
-                if query in ticker.casefold() or query in self.symbol(ticker, row).casefold()]
+                if (not self.prediction or self.show_finalized.get() or row.get("status") != "finalized")
+                and (query in ticker.casefold() or query in self.symbol(ticker, row).casefold())]
         def sort_key(item):
             ticker, row = item
             key = self.sort_column
@@ -409,6 +419,10 @@ class Monitor:
             try: return float(row.get(key) or "-inf")
             except ValueError: return float("-inf")
         self.display = sorted(rows, key=sort_key, reverse=self.reverse)
+        if self.prediction:
+            self.display.sort(key=lambda item: not item[1].get("active"))
+            if self.selected is not None and all(ticker != self.selected for ticker, _ in rows):
+                self.selected = None
         edges = self.edges()
         self.head.delete("all")
         for key, label, left, right in edges:
@@ -438,6 +452,7 @@ class Monitor:
             if self.prediction:
                 up = row.get("up") if valid else None
                 values.update(up=f"{up:.1%}" if up is not None else "—",
+                              contracts_5m=self.number(row.get("contracts_5m", 0)),
                               down=f"{1-up:.1%}" if up is not None else "—",
                               target=underlying_text(row, row.get("target")),
                               underlying=underlying_text(row, row.get("underlying")))
