@@ -567,12 +567,14 @@ class Monitor:
         self.draw()
         self.root.after(500, self.refresh)
 
-if __name__ == "__main__":
+def main(configure=None, start=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, default=DEFAULT_ROOT)
     parser.add_argument("--updown-root", type=Path, default=UPDOWN_ROOT)
     parser.add_argument("--show-updown", action="store_true")
     parser.add_argument("--env-file", default=".env.kalshi.readonly")
+    if configure:
+        configure(parser)
     args = parser.parse_args()
     args.root.mkdir(parents=True, exist_ok=True)
     try:
@@ -594,10 +596,19 @@ if __name__ == "__main__":
         monitors.append(Monitor(tab, folder, prediction, references if prediction else None))
     if args.show_updown:
         tabs.select(1)
+    shutdown = None
     try:
+        if start:
+            shutdown = start(args)
         root.mainloop()
     finally:
         references.stop.set()
         for monitor in monitors:
             monitor.feed.stop.set()
         lock.close()
+        if shutdown:
+            shutdown()
+
+
+if __name__ == "__main__":
+    main()

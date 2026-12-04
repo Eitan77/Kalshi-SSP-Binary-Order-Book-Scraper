@@ -187,7 +187,7 @@ def discover(demo, explicit, asset_classes):
     return [m for m in markets if m.get("status") != "closed" and m.get("asset_class") in asset_classes]
 
 
-async def record(args, credentials, journal):
+async def record(args, credentials, journal, stop=None):
     host = "external-api-margin-ws.demo.kalshi.co" if args.demo else "external-api-margin-ws.kalshi.com"
     ws_path = WS_PATH
     updown = getattr(args, "updown_15m", False)
@@ -201,6 +201,9 @@ async def record(args, credentials, journal):
         return discover(args.demo, args.tickers, args.asset_classes)
     end = time.monotonic() + args.seconds if args.seconds else float("inf")
     stop_file = args.output / "recorder.stop"
+
+    def stopping():
+        return (stop is not None and stop.is_set()) or stop_file.exists()
     health_path = args.output / "recorder_health.json"
     previous = json.loads(health_path.read_text()) if health_path.exists() else {}
     prior_boundary = previous.get("last_durable_recv_ns")
@@ -227,7 +230,7 @@ async def record(args, credentials, journal):
                        **extra})
         atomic_json(health_path, status)
 
-    while time.monotonic() < end and not stop_file.exists():
+    while time.monotonic() < end and not stopping():
         connection_id = uuid.uuid4().hex
         books, requested, pending = Books(), set(), {}
         samples = defaultdict(list)
@@ -273,7 +276,7 @@ async def record(args, credentials, journal):
                     await ws.send(json.dumps({"id": command_id, "cmd": "subscribe",
                                               "params": {"channels": ["market_lifecycle_v2"]}}))
                 LOG.info("Connected: %s markets; output %s", len(requested), journal.root)
-                while time.monotonic() < end and not stop_file.exists():
+                while time.monotonic() < end and not stopping():
                     now = time.monotonic()
                     if now - last_flush >= 1:
                         journal.flush()
@@ -424,8 +427,10 @@ async def record(args, credentials, journal):
             journal.write("events", boundary)
             health("reconnecting" if invalid_boundary else "stopped", books, requested, connection_id)
             prior_boundary = last_durable_recv or prior_boundary
-        if invalid_boundary and not stop_file.exists():
-            await asyncio.sleep(min(delay, max(0, end-time.monotonic())))
+        if invalid_boundary and not stopping():
+            pause_until = min(end, time.monotonic() + delay)
+            while time.monotonic() < pause_until and not stopping():
+                await asyncio.sleep(min(0.5, max(0, pause_until-time.monotonic())))
             delay = min(delay*2, 60)
     health("stopped")
 
@@ -454,6 +459,10 @@ def main():
     if args.seconds < 0 or args.refresh_seconds < 1 or args.checkpoint_seconds < 1:
         parser.error("seconds must be nonnegative; refresh/checkpoint intervals must be at least 1")
     args.output = args.output.resolve()
+    run_recorder(args)
+
+
+def run_recorder(args, stop=None):
     args.output.mkdir(parents=True, exist_ok=True)
     lock = WorkerLock(args.output / "recorder.lock")
     (args.output / "recorder.stop").unlink(missing_ok=True)
@@ -466,7 +475,7 @@ def main():
         journal = Journal(root)
         logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
         journal.write("events", {"event": "start", "schema_version": 2, "recv_ns": time.time_ns(), "demo": args.demo})
-        asyncio.run(record(args, credentials, journal))
+        asyncio.run(record(args, credentials, journal, stop))
     except KeyboardInterrupt:
         LOG.info("Stopped")
     finally:

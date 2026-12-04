@@ -21,19 +21,26 @@ python -m pip install -r requirements.txt
 Copy-Item .env.example .env.kalshi.readonly
 ```
 
-Run each command in its own terminal.
+Start both recorders and the monitor in one process.
 
 ```powershell
-python tools/kalshi_recorder_supervisor.py --trades
-python tools/kalshi_recorder_supervisor.py --updown-15m --stale-seconds 90
-python tools/kalshi_live_monitor.py
+python tools/kalshi_desktop.py
 ```
+
+To build the Windows desktop app:
+
+```powershell
+python -m pip install pyinstaller
+python -m PyInstaller --onedir --windowed --name KalshiDesktop tools/kalshi_desktop.py
+```
+
+Launch `dist/KalshiDesktop/KalshiDesktop.exe`. Keep its `_internal` runtime folder beside it. Put your local configuration alongside the executable or pass `--env-file`. Closing the desktop app stops both recorders and flushes their journals.
 
 The monitor has **Stock Perps** and **15m Up/Down** tabs. The latter shows midpoint-implied odds, target, and the underlying reference price where available through your Kalshi access.
 
 Each recorder writes its own folder under `live/`. Hourly gzip JSONL files contain the original messages, reconstructed best quotes, and coverage events. Book checkpoints help replay resume. Check the coverage events for gaps and start replay from a snapshot. Change the folder with `--output` on the supervisor and use `--root` or `--updown-root` on the monitor to match it.
 
-To stop the two default recorders cleanly, run the supervisor with `--stop` for SSP and `--updown-15m --stop` for binaries. Keep your private key outside the repo.
+For unattended recording without the desktop, each standalone supervisor can still run separately. Stop it with the matching `--output` and `--stop` options. Keep your private key outside the repo.
 
 ## Check
 
