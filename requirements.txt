@@ -1,0 +1,4 @@
+cryptography>=41
+python-dotenv>=1.0
+requests>=2.31
+websockets>=10.4,<16
